@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Channel Guide</title>
+    <style>
+        /* Define color variables for theming */
+        :root {
+            --bg-color: #f4f7f6;
+            --container-bg: #ffffff;
+            --text-color: #2c3e50;
+            --text-color-light: #555;
+            --border-color: #e0e0e0;
+            --input-bg: #f9f9f9;
+            --button-bg: #e9e9e9;
+            --button-hover-bg: #dcdcdc;
+            --list-alt-bg: #fdfdfd;
+        }
+
+        body.dark-mode {
+            --bg-color: #121212;
+            --container-bg: #1e1e1e;
+            --text-color: #f1f1f1;
+            --text-color-light: #aaa;
+            --border-color: #333;
+            --input-bg: #2a2a2a;
+            --button-bg: #333;
+            --button-hover-bg: #444;
+            --list-alt-bg: #222;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start; /* Align to top for small screens */
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box; /* Ensures padding doesn't add to width */
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        #container {
+            width: 100%;
+            max-width: 600px;
+            background-color: var(--container-bg);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+            transition: background-color 0.3s;
+        }
+        
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.8em;
+        }
+
+        #theme-toggle {
+            background-color: var(--button-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 50%; /* Makes it circular */
+            width: 40px;
+            height: 40px;
+            cursor: pointer;
+            font-size: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background-color 0.3s, transform 0.2s;
+        }
+
+        #theme-toggle:hover {
+            background-color: var(--button-hover-bg);
+            transform: scale(1.1);
+        }
+
+        label {
+            font-weight: 600;
+            margin-bottom: 8px;
+            display: block;
+        }
+
+        #country-select {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid var(--border-color);
+            background-color: var(--input-bg);
+            color: var(--text-color);
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 25px;
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+
+        #channel-list {
+            list-style-type: none;
+            padding: 0;
+            max-height: 45vh; /* Use viewport height for better mobile scaling */
+            overflow-y: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            transition: border-color 0.3s;
+        }
+
+        #channel-list li {
+            padding: 12px 15px;
+            border-bottom: 1px solid var(--border-color);
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+
+        #channel-list li:last-child {
+            border-bottom: none;
+        }
+
+        #channel-list li:nth-child(even) {
+            background-color: var(--list-alt-bg);
+        }
+
+        #status-message {
+            text-align: center;
+            font-style: italic;
+            color: var(--text-color-light);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="container">
+        <div class="header">
+            <h1>📺 Channel Guide</h1>
+            <button id="theme-toggle" title="Toggle theme"></button>
+        </div>
+        
+        <label for="country-select">Select a Country:</label>
+        <select id="country-select" disabled>
+            <option>Loading countries...</option>
+        </select>
+
+        <ul id="channel-list">
+            <li id="status-message">Fetching channel data...</li>
+        </ul>
+    </div>
+
+    <script>
+        const countrySelect = document.getElementById('country-select');
+        const channelList = document.getElementById('channel-list');
+        const statusMessage = document.getElementById('status-message');
+        const themeToggle = document.getElementById('theme-toggle');
+        const url = 'https://tv-addon.debridio.com/channels';
+
+        let channelData = {};
+
+        // --- Theme Management ---
+        const sunIcon = '☀️';
+        const moonIcon = '🌙';
+
+        function applyTheme(theme) {
+            if (theme === 'dark') {
+                document.body.classList.add('dark-mode');
+                themeToggle.textContent = sunIcon;
+            } else {
+                document.body.classList.remove('dark-mode');
+                themeToggle.textContent = moonIcon;
+            }
+        }
+
+        themeToggle.addEventListener('click', () => {
+            const currentTheme = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
+            localStorage.setItem('theme', currentTheme);
+            applyTheme(currentTheme);
+        });
+
+        // Apply saved theme on load
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        applyTheme(savedTheme);
+
+
+        // --- Data Fetching and Display ---
+        fetch(url)
+            .then(response => {
+                if (!response.ok) throw new Error(`Network response error: ${response.statusText}`);
+                return response.json();
+            })
+            .then(data => {
+                channelData = data.countries;
+                populateCountries();
+                countrySelect.disabled = false;
+            })
+            .catch(error => {
+                console.error('Error fetching the channel data:', error);
+                statusMessage.textContent = 'Failed to load channel data. The source might be down or blocking requests.';
+                statusMessage.style.color = 'red';
+            });
+
+        function populateCountries() {
+            countrySelect.innerHTML = ''; 
+            const countries = Object.keys(channelData);
+            
+            if (countries.length > 0) {
+                countries.forEach(country => {
+                    const option = document.createElement('option');
+                    option.value = country;
+                    option.textContent = country;
+                    countrySelect.appendChild(option);
+                });
+                displayChannels(countries[0]);
+            } else {
+                countrySelect.innerHTML = '<option>No countries found</option>';
+                statusMessage.textContent = 'No channels available.';
+            }
+        }
+
+        function displayChannels(country) {
+            channelList.innerHTML = ''; 
+            const channels = channelData[country];
+            
+            if (channels && channels.length > 0) {
+                channels.forEach(channel => {
+                    const listItem = document.createElement('li');
+                    listItem.textContent = channel;
+                    channelList.appendChild(listItem);
+                });
+            } else {
+                channelList.innerHTML = '<li id="status-message">No channels found for this country.</li>';
+            }
+        }
+
+        countrySelect.addEventListener('change', (event) => {
+            displayChannels(event.target.value);
+        });
+    </script>
+</body>
+</html>
